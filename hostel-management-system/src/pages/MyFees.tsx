@@ -4,27 +4,52 @@ import { api, apiRaw } from "../lib/api";
 import { formatINRFull } from "../lib/format";
 import { useToast } from "../components/Toast";
 
+interface MyFeeOverview {
+  totalAmount: number;
+  paidAmount: number;
+  pendingAmount: number;
+}
+
+interface MyFee {
+  code: string;
+  student: string;
+  amount: number;
+  status: string;
+  date: string;
+}
+
+interface MySettings {
+  app_name: string;
+  app_tagline: string;
+  hostel_name: string;
+  hostel_contact: string;
+  hostel_address: string;
+  accent_color: string;
+  theme: string;
+  hostel_rules: string;
+}
+
 export default function MyFees() {
   const { notify } = useToast();
-  const [overview, setOverview] = useState<any>(null);
-  const [fees, setFees] = useState<any[]>([]);
-  const [payments, setPayments] = useState<any[]>([]);
-  const [settings, setSettings] = useState<any>(null);
+  const [overview, setOverview] = useState<MyFeeOverview | null>(null);
+  const [fees, setFees] = useState<MyFee[]>([]);
+  const [payments, setPayments] = useState<MyFee[]>([]);
+  const [settings, setSettings] = useState<MySettings | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = async () => {
     setLoading(true);
     try {
       const [ov, fs, ps, st] = await Promise.all([
-        apiRaw<any>("/fee-management/my/overview"),
-        apiRaw<any>("/fee-management/my/fees"),
-        apiRaw<any>("/fee-management/my/payments"),
-        apiRaw<any>("/fee-management/settings"),
+        apiRaw<MyFeeOverview>("/fee-management/my/overview"),
+        apiRaw<MyFee[]>("/fee-management/my/fees"),
+        apiRaw<MyFee[]>("/fee-management/my/payments"),
+        apiRaw<MySettings>("/fee-management/settings"),
       ]);
-      setOverview(ov.data);
-      setFees(fs.data || []);
-      setPayments(ps.data || []);
-      setSettings(st.data);
+      setOverview(ov?.data || ov);
+      setFees(fs?.data || []);
+      setPayments(ps?.data || []);
+      setSettings(st?.data);
     } catch (e) {
       notify(e instanceof Error ? e.message : "Failed to load", "error");
     } finally {

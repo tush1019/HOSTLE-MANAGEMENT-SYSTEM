@@ -5,9 +5,9 @@ import { useToast } from "../components/Toast";
 
 export default function FeeManagement() {
   const { notify } = useToast();
-  const [overview, setOverview] = useState<any>(null);
-  const [payments, setPayments] = useState<any[]>([]);
-  const [students, setStudents] = useState<any[]>([]);
+  const [overview, setOverview] = useState<{ totalFees: number; paidFees: number; pendingFees: number; collectionRate: number } | null>(null);
+  const [payments, setPayments] = useState<{ code: string; student: string; amount: number; status: string; date: string; method: string }[]>([]);
+  const [students, setStudents] = useState<{ id: number; name: string; email: string; room_number: string; course: string; year_semester: string }[]>([]);
   const [selected, setSelected] = useState<number[]>([]);
   const [search, setSearch] = useState("");
   const [amount, setAmount] = useState("");
@@ -19,8 +19,8 @@ export default function FeeManagement() {
         apiRaw<any>("/fee-management/admin/overview"),
         apiRaw<any>("/fee-management/admin/payments" + (statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : "")),
       ]);
-      setOverview(ov.data);
-      setPayments(ps.data || []);
+      setOverview(ov?.data || ov);
+      setPayments(ps?.data || []);
     } catch (e) { notify(e instanceof Error ? e.message : "Failed", "error"); }
   };
   useEffect(() => { load(); }, [statusFilter]);

@@ -69,13 +69,19 @@ export async function apiRaw<T>(path: string, options: ApiOptions = {}): Promise
     try {
       data = JSON.parse(rawText);
     } catch {
-      throw new Error(`Server returned an invalid response (${response.status}). ${rawText.slice(0, 160)}`);
+      throw new Error(`Server returned an invalid response (${response.status}).`);
     }
   }
 
   await handleAuthFailure(response.status);
   if (!response.ok || data?.success === false) {
-    throw new Error(data?.message || `Request failed (${response.status})`);
+    const errorMsg = data?.message || `Request failed (${response.status})`;
+    throw new Error(errorMsg);
+  }
+
+  // Return the data payload - endpoints may return { success, data } or just the data
+  if (data && typeof data === "object" && "data" in data) {
+    return data.data as T;
   }
 
   return data as T;

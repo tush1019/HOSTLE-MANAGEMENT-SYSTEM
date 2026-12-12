@@ -91,8 +91,6 @@ function Home({ onLogin, onSignup }: HomeProps) {
     ? Math.round((live.complaints.resolved / live.complaints.total) * 100)
     : 0;
 
-  void setLive; void galleryItems; void galleryLoading; void galleryError;
-
   return (
     <div className="public-home premium-home" style={{ background: "#F5F7FA", minHeight: "100vh" }}>
 
@@ -490,8 +488,7 @@ function Home({ onLogin, onSignup }: HomeProps) {
 
 /* ================= SUB-COMPONENTS ================= */
 
-function FeatureCard({ icon, title, description, imageKey }: { icon: any; title: string; description: string; imageKey?: string }) {
-  void imageKey;
+function FeatureCard({ icon, title, description, imageKey }: { icon: React.ReactElement; title: string; description: string; imageKey?: string }) {
   return (
     <div className="feature-card premium">
       <div className="feature-image">
@@ -512,7 +509,6 @@ function FeatureCard({ icon, title, description, imageKey }: { icon: any; title:
 }
 
 function GalleryItem({ title, subtitle, imageKey, icon }: { title: string; subtitle: string; imageKey: string; icon: React.ReactElement }) {
-  void imageKey;
   return (
     <div className="gallery-item premium">
       <div className="gallery-image">

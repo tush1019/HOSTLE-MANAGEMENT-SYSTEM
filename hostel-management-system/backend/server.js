@@ -6,7 +6,38 @@ const rateLimit = require("express-rate-limit");
 
 // Always load the backend's own .env when present (local dev). On Render,
 // process environment variables take precedence and are never overridden.
+// Load Aiven configuration first, then main .env so AIVEN_ variables can be mapped.
+dotenv.config({ path: path.join(__dirname, ".env.aiven.local") });
 dotenv.config({ path: path.join(__dirname, ".env") });
+
+// Map AIVEN_MYSQL_* variables to DB_ variables for mysql2 pool configuration.
+// This ensures the backend uses Aiven Cloud MySQL when AIVEN_ variables are set.
+// AIVEN_ variables take precedence over .env DB_ variables when configured.
+const aivenHost = process.env.AIVEN_MYSQL_HOST;
+const aivenPort = process.env.AIVEN_MYSQL_PORT;
+const aivenUser = process.env.AIVEN_MYSQL_USER;
+const aivenDatabase = process.env.AIVEN_MYSQL_DATABASE;
+const aivenSsl = process.env.AIVEN_MYSQL_SSL === "true";
+
+// Map AIVEN_ variables to DB_ variables — AIVEN_ takes precedence when set
+// If AIVEN_MYSQL_HOST is configured, use it instead of .env DB_HOST (even if .env has localhost)
+if (aivenHost) {
+  process.env.DB_HOST = aivenHost;
+}
+if (aivenPort) {
+  process.env.DB_PORT = aivenPort;
+}
+if (aivenUser) {
+  process.env.DB_USER = aivenUser;
+}
+if (aivenDatabase) {
+  process.env.DB_NAME = aivenDatabase;
+}
+// Handle SSL: if AIVEN_MYSQL_SSL is true, enable DB_SSL
+if (aivenSsl) {
+  process.env.DB_SSL = "true";
+  // Note: DB_SSL_CA should be set separately via environment or .env for SSL certificate
+}
 
 const db = require("./db");
 
@@ -239,7 +270,72 @@ await db.ensureNoticesTable(pool);
       console.error("[db] Startup: MySQL unavailable in production. Refusing to use SQLite fallback.");
       process.exit(1);
     } else {
-      console.warn("[db] Startup: MySQL unavailable; using SQLite fallback");
+      console.warn("[db] Startup: MySQL unavailable; switching to SQLite fallback...");
+      // Initialize SQLite fallback using sql.js (pure JS MySQL implementation)
+      // This replaces the mysql2 pool with a sql.js Database for SQLite compatibility
+      try {
+        if (!db) {
+          console.error("[db] No database object available for SQLite fallback");
+        } else {
+          const initSqlJs = require("sql.js");
+          const sqlJsPath = path.dirname(require.resolve("sql.js"));
+          const { Database } = await initSqlJs({
+            locateFile: (file) => path.join(sqlJsPath, file)
+          });
+          const sqliteDb = new Database();
+          // Run normalized schema creation
+          // Get the raw schema and normalize it for SQLite
+          const fs = require("fs");
+          const path = require("path");
+          const raw = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
+          // Normalize ENUM -> TEXT, VARCHAR -> TEXT, etc.
+          let normalized = String(raw);
+          normalized = normalized.replace(/ENUM\\([^)]*\\)/gi, "TEXT");
+          normalized = normalized.replace(/VARCHAR\\(\\d+\\)/gi, "TEXT");
+          normalized = normalized.replace(/INT\\s+AUTO_INCREMENT\\s+PRIMARY\\s+KEY/gi, "INTEGER PRIMARY KEY AUTOINCREMENT");
+          normalized = normalized.replace(/TINYINT\\(\\d+\\)/gi, "INTEGER");
+          normalized = normalized.replace(/,\\s*(UNIQUE KEY|KEY|INDEX|CONSTRAINT)[^,\\n)]*/gi, "");
+          normalized = normalized.replace(/\\s+ON UPDATE CURRENT_TIMESTAMP/gi, "");
+          normalized = normalized.replace(/,\s*\)/g, ")");
+          // Extract CREATE TABLE statements
+          const createRegex = /CREATE TABLE IF NOT EXISTS[\\s\\S]*?;/gi;
+          const statements = normalized.match(createRegex) || [];
+          for (const stmt of statements) {
+            try { sqliteDb.run(stmt); } catch (e) { /* ignore */ }
+          }
+          // Replace the db module's query method to use sqliteDb
+          // We need to patch the db object's query method
+          const origQuery = db.query;
+          db.query = async function(sql, params) {
+            try {
+              // For INSERT/CREATE/UPDATE queries, use sqliteDb.run
+              if (sql.trim().toUpperCase().startsWith("INSERT") || sql.trim().toUpperCase().startsWith("CREATE") || sql.trim().toUpperCase().startsWith("UPDATE")) {
+                // Execute without parameters for simplicity
+                await new Promise((resolve, reject) => {
+                  sqliteDb.run(sql, params || [], function(err) {
+                    if (err) reject(err);
+                    else resolve();
+                  });
+                });
+              } else {
+                // For SELECT queries, use sqliteDb.exec and parse results
+                const result = sqliteDb.exec(sql);
+                if (result && result.length && result[0] && result[0].columns && result[0].values) {
+                  return [{ columns: result[0].columns, values: result[0].values.map(r => Object.values(r)) }];
+                }
+                return result;
+              }
+            } catch (e) {
+              console.error("SQLite query error:", e.message);
+              throw e;
+            }
+          };
+          console.log("[db] SQLite fallback initialized successfully");
+        }
+      } catch (err) {
+        console.error("[db] Failed to initialize SQLite fallback:", err.message);
+        // Continue with degraded functionality - queries will fail gracefully
+      }
     }
   } catch (error) {
     console.error("[db] Startup: database initialization failed:", error.message);

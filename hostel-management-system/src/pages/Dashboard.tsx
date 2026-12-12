@@ -9,7 +9,7 @@ import { formatINR } from "../lib/format";
 import "../dashboard-premium.css";
 import "../dashboard-student-faculty-premium.css";
 
-type D = {
+interface DashboardState {
   students: { total: number; active: number; unavailable?: boolean };
   rooms: { total: number; occupied: number; available: number; maintenance: number; boys: number; girls: number; beds: number; bedsFilled: number; occupancyRate: number; unavailable?: boolean };
   fees: { paid: number; pending: number; paidCount: number; pendingCount: number; unavailable?: boolean };
@@ -18,18 +18,32 @@ type D = {
   recentComplaints: { code: string; student: string; subject: string; status: string }[];
   recentFees: { code: string; student: string; amount: number; status: string }[];
   notices: { id: number; title: string; message: string; date: string }[];
-};
+}
 
 type LeaveRow = { leaveCode: string | null; startDate: string; endDate: string; reason: string; status: string };
 type MaintRow = { requestCode: string | null; title: string; status: string; priority: string };
 type TaskItem = { key: string; title: string; sub: string; status: string; page: string };
 
 function Dashboard({ role, onNavigate }: { role: "Admin" | "Student" | "Faculty"; onNavigate: (page: string) => void }) {
-  const [d, setD] = useState<D | null>(null);
+  const [d, setD] = useState<DashboardState | null>(null);
   const [err, setErr] = useState("");
   const [tasks, setTasks] = useState<TaskItem[] | null>(null);
-  const [facultyData, setFacultyData] = useState<any>(null);
-const [studentStats, setStudentStats] = useState<any>({ leaves: 0, complaints: 0, maintenance: 0, feePending: 0, notices: [] });
+  interface FacultyDashboardData {
+  students: { active: number };
+  rooms: { available: number };
+  complaints: { pending: number };
+  maintenance: { pending: number };
+  notices: { id: number; title: string; message: string }[];
+}
+const [facultyData, setFacultyData] = useState<FacultyDashboardData | null>(null);
+interface StudentStats {
+  leaves: number;
+  complaints: number;
+  maintenance: number;
+  feePending: number;
+  notices: { id: number; title: string; message: string; date: string }[];
+}
+const [studentStats, setStudentStats] = useState<StudentStats>({ leaves: 0, complaints: 0, maintenance: 0, feePending: 0, notices: [] });
 useEffect(() => {
   if (role !== "Student") return;
   const user = getStoredUser();
